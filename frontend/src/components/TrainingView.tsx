@@ -49,6 +49,7 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
   const samplesRef = useRef<GestureSample[]>(loadDataset());
   const recordingRef = useRef(false);
   const labelRef = useRef<string>(PRESET_LABELS[0]);
+  const autoStopAtRef = useRef(0);
 
   const [isInitializing, setIsInitializing] = useState(true);
   const [isCameraRunning, setIsCameraRunning] = useState(false);
@@ -59,6 +60,8 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
   const [tick, setTick] = useState(0); // для обновления счётчиков
   const [result, setResult] = useState<TrainResult | null>(null);
   const [training, setTraining] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [targetCount, setTargetCount] = useState(200);
 
   const counts = useMemo(
     () => countByLabel(samplesRef.current),
@@ -105,6 +108,12 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
         if (recordingRef.current) {
           const vector = landmarksToVector(landmarks);
           samplesRef.current.push({ label: labelRef.current, vector });
+          if (autoStopAtRef.current > 0 && samplesRef.current.length >= autoStopAtRef.current) {
+            recordingRef.current = false;
+            autoStopAtRef.current = 0;
+            setRecording(false);
+            saveDataset(samplesRef.current);
+          }
         }
       } else {
         const canvas = canvasRef.current;
@@ -201,6 +210,25 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
     setRecording(recordingRef.current);
   };
 
+  const startAuto = () => {
+    if (!isCameraRunning || recording || countdown !== null) return;
+    labelRef.current = effectiveLabel;
+    let n = 3;
+    setCountdown(n);
+    const id = setInterval(() => {
+      n -= 1;
+      if (n <= 0) {
+        clearInterval(id);
+        setCountdown(null);
+        autoStopAtRef.current = samplesRef.current.length + Math.max(10, targetCount);
+        recordingRef.current = true;
+        setRecording(true);
+      } else {
+        setCountdown(n);
+      }
+    }, 1000);
+  };
+
   const persist = () => {
     saveDataset(samplesRef.current);
     setTick((t) => t + 1);
@@ -287,6 +315,11 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
             <Typography>{isInitializing ? "Загрузка модели..." : "Нажмите «Включить камеру»"}</Typography>
           </Box>
         )}
+        {countdown !== null && (
+          <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "white", bgcolor: "rgba(0,0,0,0.5)" }}>
+            <Typography sx={{ fontSize: 120, fontWeight: 800 }}>{countdown}</Typography>
+          </Box>
+        )}
       </Paper>
 
       <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
@@ -313,6 +346,22 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
               disabled={!isCameraRunning}
             >
               {recording ? `■ Стоп (${effectiveLabel})` : `● Запись (${effectiveLabel})`}
+            </Button>
+            <TextField
+              size="small"
+              type="number"
+              label="Образцов"
+              value={targetCount}
+              onChange={(e) => setTargetCount(Math.max(10, Number(e.target.value) || 0))}
+              sx={{ width: 110 }}
+            />
+            <Button
+              variant="contained"
+              color="secondary"
+              onClick={startAuto}
+              disabled={!isCameraRunning || recording || countdown !== null}
+            >
+              ● Авто ({targetCount})
             </Button>
           </Stack>
           <Typography variant="body2" color="text.secondary">
