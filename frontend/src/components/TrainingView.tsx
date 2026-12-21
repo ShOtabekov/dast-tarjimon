@@ -15,13 +15,14 @@ import {
 import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
 
 import type { HandLandmark } from "./gestureRecognizer";
-import { landmarksToVector } from "../ml/features";
+import { landmarksToVector, VECTOR_SIZE } from "../ml/features";
 import {
   type GestureSample,
   loadDataset,
   saveDataset,
   countByLabel,
   downloadCSV,
+  fromCSV,
 } from "../ml/dataset";
 import { trainModel, saveModel, type TrainResult } from "../ml/model";
 
@@ -43,6 +44,7 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
   const landmarkerRef = useRef<HandLandmarker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const animationRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const samplesRef = useRef<GestureSample[]>(loadDataset());
   const recordingRef = useRef(false);
@@ -217,6 +219,24 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
     setTick((t) => t + 1);
   };
 
+  const importCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const imported = fromCSV(text).filter(
+        (s) => s.vector.length === VECTOR_SIZE && s.vector.every((v) => Number.isFinite(v)),
+      );
+      samplesRef.current = samplesRef.current.concat(imported);
+      saveDataset(samplesRef.current);
+      setError(imported.length ? "" : "В файле не найдено корректных строк (ожидается CSV из этой же программы).");
+      setTick((t) => t + 1);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
   const handleTrain = () => {
     setError("");
     const labelsCount = Object.keys(counts).length;
@@ -306,6 +326,8 @@ export default function TrainingView({ onClose }: TrainingViewProps) {
           <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
             <Button size="small" variant="outlined" onClick={persist}>Сохранить в браузере</Button>
             <Button size="small" variant="outlined" onClick={() => downloadCSV(samplesRef.current)}>Скачать CSV</Button>
+            <Button size="small" variant="outlined" onClick={() => fileInputRef.current?.click()}>Загрузить CSV</Button>
+            <input ref={fileInputRef} type="file" accept=".csv" style={{ display: "none" }} onChange={importCSV} />
             <Button size="small" variant="text" color="error" onClick={clearAll}>Очистить всё</Button>
           </Stack>
         </Stack>
