@@ -17,11 +17,13 @@ import {
 import {
   recognizeGesture,
   UNKNOWN_GESTURE,
+  type GestureId,
   type GestureInfo,
   type HandLandmark,
 } from "./gestureRecognizer";
 import { landmarksToVector } from "../ml/features";
 import { loadModel, predictLabel } from "../ml/model";
+import { recognizeWithFingerpose } from "../ml/gestures";
 import type { RandomForestClassifier } from "ml-random-forest";
 
 interface CameraViewProps {
@@ -32,6 +34,8 @@ const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm";
 
 const MODEL_URL = "/models/hand_landmarker.task";
+
+const HOLD_MS = 900;
 
 const CONNECTIONS: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -116,6 +120,9 @@ export default function CameraView({ onClose }: CameraViewProps) {
   const [speechEnabled, setSpeechEnabled] = useState(true);
   const [lastSpoken, setLastSpoken] = useState("");
   const [modelActive, setModelActive] = useState(false);
+  const [sentence, setSentence] = useState<string[]>([]);
+  const pendingRef = useRef<{ id: string; since: number }>({ id: "", since: 0 });
+  const committedRef = useRef(false);
 
   // Загружаем обученную модель (если есть) при открытии экрана
   useEffect(() => {
@@ -190,7 +197,7 @@ export default function CameraView({ onClose }: CameraViewProps) {
     [],
   );
 
-  // Распознавание: обученная модель, если она есть, иначе правила
+  // Распознавание: обученная модель -> fingerpose (готовый модуль) -> правила
   const classify = useCallback((landmarks: HandLandmark[]): GestureInfo => {
     const trained = modelRef.current;
     if (trained) {
@@ -199,9 +206,14 @@ export default function CameraView({ onClose }: CameraViewProps) {
         trained.labels,
         landmarksToVector(landmarks),
       );
-      if (!label || label === "UNKNOWN") return UNKNOWN_GESTURE;
-      return { id: label, name: label, tajik: label, description: "Модель ИИ" };
+      if (label && label !== "UNKNOWN") {
+        return { id: label as GestureId, name: label, tajik: label, description: "Модель ИИ" };
+      }
     }
+
+    const fp = recognizeWithFingerpose(landmarks);
+    if (fp) return fp;
+
     return recognizeGesture(landmarks);
   }, []);
 
@@ -231,15 +243,27 @@ export default function CameraView({ onClose }: CameraViewProps) {
 
         if (detected.id !== "UNKNOWN") {
           const now = Date.now();
-          const isNewGesture = detected.id !== lastSpokenRef.current;
-          const repeatAllowed = now - lastSpokenAtRef.current > 2500;
 
-          if (speechEnabled && (isNewGesture || repeatAllowed)) {
-            speakText(detected.tajik, voice);
-            lastSpokenRef.current = detected.id;
-            lastSpokenAtRef.current = now;
-            setLastSpoken(detected.tajik);
+          if (detected.id === pendingRef.current.id) {
+            if (
+              !committedRef.current &&
+              now - pendingRef.current.since >= HOLD_MS
+            ) {
+              committedRef.current = true;
+              setSentence((prev) => [...prev, detected.tajik]);
+
+              if (speechEnabled) {
+                speakText(detected.tajik, voice);
+                setLastSpoken(detected.tajik);
+              }
+            }
+          } else {
+            pendingRef.current = { id: detected.id, since: now };
+            committedRef.current = false;
           }
+        } else {
+          pendingRef.current = { id: "", since: Date.now() };
+          committedRef.current = false;
         }
       } else {
         const canvas = canvasRef.current;
@@ -250,6 +274,8 @@ export default function CameraView({ onClose }: CameraViewProps) {
         }
 
         setGesture(UNKNOWN_GESTURE);
+        pendingRef.current = { id: "", since: Date.now() };
+        committedRef.current = false;
       }
     } catch (e) {
       console.error("Ошибка распознавания жеста:", e);
@@ -565,6 +591,16 @@ export default function CameraView({ onClose }: CameraViewProps) {
             {gesture.description}
           </Typography>
 
+          {gesture.confidence != null && gesture.id !== "UNKNOWN" && (
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={`Уверенность: ${Math.round(gesture.confidence * 100)}%`}
+              sx={{ alignSelf: "flex-start" }}
+            />
+          )}
+
           <Button
             variant="outlined"
             onClick={handleSpeakAgain}
@@ -575,6 +611,59 @@ export default function CameraView({ onClose }: CameraViewProps) {
           >
             Произнести ещё раз
           </Button>
+        </Stack>
+      </Paper>
+
+      <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+        <Stack spacing={1.5}>
+          <Typography color="text.secondary" variant="body2">
+            Предложение
+          </Typography>
+
+          <Typography
+            variant="h5"
+            sx={{ fontWeight: 700, minHeight: 40 }}
+            lang="tg"
+          >
+            {sentence.length > 0 ? sentence.join(" ") : "—"}
+          </Typography>
+
+          <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+            <Button
+              variant="contained"
+              onClick={() => {
+                if (sentence.length > 0) {
+                  const phrase = sentence.join(" ");
+                  speakText(phrase, voice);
+                  setLastSpoken(phrase);
+                }
+              }}
+              disabled={sentence.length === 0 || speechStatus === "unavailable"}
+            >
+              Произнести фразу
+            </Button>
+
+            <Button
+              variant="outlined"
+              onClick={() => setSentence((prev) => prev.slice(0, -1))}
+              disabled={sentence.length === 0}
+            >
+              Удалить последнее
+            </Button>
+
+            <Button
+              variant="text"
+              color="error"
+              onClick={() => setSentence([])}
+              disabled={sentence.length === 0}
+            >
+              Очистить
+            </Button>
+          </Stack>
+
+          <Typography variant="caption" color="text.secondary">
+            Удерживайте жест около секунды, чтобы добавить слово. Опустите руку и покажите снова, чтобы повторить.
+          </Typography>
         </Stack>
       </Paper>
 

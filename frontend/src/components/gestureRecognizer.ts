@@ -15,6 +15,7 @@ export interface GestureInfo {
   name: string;
   tajik: string;
   description: string;
+  confidence?: number;
 }
 
 export interface HandLandmark {
@@ -23,7 +24,7 @@ export interface HandLandmark {
   z: number;
 }
 
-const GESTURES: Record<Exclude<GestureId, "UNKNOWN">, GestureInfo> = {
+export const GESTURES: Record<Exclude<GestureId, "UNKNOWN">, GestureInfo> = {
   OPEN_PALM: {
     id: "OPEN_PALM",
     name: "Открытая ладонь",

@@ -22,12 +22,15 @@ import SignLanguageIcon from '@mui/icons-material/SignLanguage';
 import TextFieldsIcon from '@mui/icons-material/TextFields';
 import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import ModelTrainingIcon from '@mui/icons-material/ModelTraining';
+import SchoolIcon from '@mui/icons-material/School';
 
 import CameraView from './components/CameraView';
 import TrainingView from './components/TrainingView';
+import TextToSignView from './components/TextToSignView';
+import PracticeView from './components/PracticeView';
 
 type Language = 'tj' | 'ru' | 'uz';
-type Mode = 'gesture' | 'text' | 'train';
+type Mode = 'gesture' | 'text' | 'train' | 'practice';
 
 const translations = {
   tj: {
@@ -43,6 +46,10 @@ const translations = {
     trainTitle: 'Ҷамъоварӣ ва омӯзиш',
     trainDescription:
       'Маълумот ҷамъ кунед ва модели зеҳни сунъиро барои шинохти ишораҳо омӯзонед.',
+    practiceTitle: 'Машқи ишораҳо',
+    practiceDescription:
+      'Барнома ишораро нишон медиҳад, шумо такрор мекунед — бо арзёбӣ ва хол.',
+    practiceBtn: 'Оғоз',
     start: 'Оғоз кардан',
     enter: 'Кушодан',
     train: 'Кушодан',
@@ -67,6 +74,10 @@ const translations = {
     trainTitle: 'Сбор данных и обучение',
     trainDescription:
       'Соберите данные и обучите модель ИИ распознавать ваши жесты.',
+    practiceTitle: 'Тренажёр жестов',
+    practiceDescription:
+      'Приложение показывает жест, вы повторяете — с проверкой и очками.',
+    practiceBtn: 'Начать',
     start: 'Начать',
     enter: 'Открыть',
     train: 'Открыть',
@@ -92,6 +103,10 @@ const translations = {
     trainTitle: 'Ma’lumot yig‘ish va o‘qitish',
     trainDescription:
       'Ma’lumot yig‘ing va imo-ishoralarni tanish uchun AI modelini o‘qiting.',
+    practiceTitle: 'Imo-ishora mashqi',
+    practiceDescription:
+      'Ilova imo-ishorani ko‘rsatadi, siz takrorlaysiz — baholash bilan.',
+    practiceBtn: 'Boshlash',
     start: 'Boshlash',
     enter: 'Ochish',
     train: 'Ochish',
@@ -238,7 +253,7 @@ function App() {
               display: 'grid',
               gridTemplateColumns: {
                 xs: '1fr',
-                md: 'repeat(3, minmax(0, 1fr))',
+                md: 'repeat(2, minmax(0, 1fr))',
               },
               gap: 3,
               mt: { xs: 5, md: 7 },
@@ -423,6 +438,58 @@ function App() {
                 </Button>
               </CardContent>
             </Card>
+
+            {/* Режим: Тренажёр */}
+            <Card
+              variant="outlined"
+              sx={{
+                borderRadius: 4,
+                borderColor:
+                  selectedMode === 'practice' ? '#2563eb' : '#e2e8f0',
+                borderWidth: selectedMode === 'practice' ? 2 : 1,
+                boxShadow: '0 8px 30px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <CardContent sx={{ p: { xs: 3, md: 4 } }}>
+                <Box
+                  sx={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 3,
+                    bgcolor: '#fef3c7',
+                    color: '#b45309',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    mb: 3,
+                  }}
+                >
+                  <SchoolIcon fontSize="large" />
+                </Box>
+
+                <Typography variant="h5" gutterBottom sx={{ fontWeight: 800 }}>
+                  {t.practiceTitle}
+                </Typography>
+
+                <Typography
+                  color="text.secondary"
+                  sx={{ minHeight: 72, lineHeight: 1.8, mb: 3 }}
+                >
+                  {t.practiceDescription}
+                </Typography>
+
+                <Button
+                  fullWidth
+                  variant="outlined"
+                  size="large"
+                  onClick={() => setSelectedMode('practice')}
+                  startIcon={<SchoolIcon />}
+                  sx={{ py: 1.5, borderRadius: 2, textTransform: 'none' }}
+                >
+                  {t.practiceBtn}
+                </Button>
+              </CardContent>
+            </Card>
           </Box>
 
           {/* Отображаем выбранный режим */}
@@ -438,47 +505,16 @@ function App() {
             </Box>
           )}
 
+          {selectedMode === 'practice' && (
+            <Box sx={{ mt: 3 }}>
+              <PracticeView onClose={() => setSelectedMode(null)} />
+            </Box>
+          )}
+
           {selectedMode === 'text' && (
-            <Card
-              variant="outlined"
-              sx={{
-                mt: 3,
-                borderRadius: 3,
-                borderColor: '#bfdbfe',
-              }}
-            >
-              <CardContent>
-                <Stack spacing={2}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 1.5,
-                    }}
-                  >
-                    <SignLanguageIcon color="primary" fontSize="large" />
-
-                    <Typography variant="h5" sx={{ fontWeight: 800 }}>
-                      {t.dictionaryTitle}
-                    </Typography>
-                  </Box>
-
-                  <Typography color="text.secondary" sx={{ lineHeight: 1.8 }}>
-                    {t.dictionaryDescription}
-                  </Typography>
-
-                  <Box>
-                    <Button
-                      variant="outlined"
-                      onClick={() => setSelectedMode(null)}
-                      sx={{ textTransform: 'none' }}
-                    >
-                      {t.close}
-                    </Button>
-                  </Box>
-                </Stack>
-              </CardContent>
-            </Card>
+            <Box sx={{ mt: 3 }}>
+              <TextToSignView onClose={() => setSelectedMode(null)} />
+            </Box>
           )}
 
           <Typography
